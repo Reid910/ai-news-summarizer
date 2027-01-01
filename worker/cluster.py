@@ -1,8 +1,6 @@
 import numpy as np
-from openai import OpenAI
-from config import OPENAI_API_KEY, SUMMARY_MODEL
 
-_openai = OpenAI(api_key=OPENAI_API_KEY)
+from ai import complete
 
 SIMILARITY_THRESHOLD = 0.25
 MIN_ARTICLES_FOR_STORY = 2
@@ -35,13 +33,7 @@ def _generate_story(articles: list[dict]) -> tuple[str, str]:
         "SUMMARY: <summary>\n\n"
         + "\n".join(lines)
     )
-    resp = _openai.chat.completions.create(
-        model=SUMMARY_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        reasoning_effort="none",
-        max_completion_tokens=150,
-    )
-    text = resp.choices[0].message.content.strip()
+    text = complete(prompt)
     headline, summary = "", ""
     for line in text.splitlines():
         if line.startswith("HEADLINE:"):
@@ -169,7 +161,12 @@ def cluster_articles(conn, new_articles: list[dict]):
 
     assigned_ids = set()
     for cluster in new_clusters:
-        headline, summary = _generate_story(cluster)
+        try:
+            headline, summary = _generate_story(cluster)
+        except Exception as e:
+            # Left unassigned, these become orphans below and get another chance next run.
+            print(f"  [story-skip] {len(cluster)} articles: {e}")
+            continue
         centroid = np.mean([a["embedding"] for a in cluster], axis=0)
 
         cur.execute("""

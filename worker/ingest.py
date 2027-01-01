@@ -8,14 +8,12 @@ from bs4 import BeautifulSoup
 from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlparse, urlencode, parse_qs, urlunparse
-from openai import OpenAI
 
 from config import (
     HEADERS, STRIP_PARAMS, MIN_WORD_COUNT, MAX_FEED_FAILURES,
-    OPENAI_API_KEY, MAX_NEW_PER_FEED, SUMMARY_MODEL,
+    MAX_NEW_PER_FEED,
 )
-
-_openai = OpenAI(api_key=OPENAI_API_KEY)
+from ai import complete, embed, quota_exhausted
 
 _feed_failures: dict[str, int] = {}
 
@@ -224,21 +222,7 @@ def summarize(text: str, source_type="news") -> str:
             "no preamble:\n\n"
             f"{text[:4000]}"
         )
-    resp = _openai.chat.completions.create(
-        model=SUMMARY_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        reasoning_effort="none",
-        max_completion_tokens=200,
-    )
-    return resp.choices[0].message.content.strip()
-
-
-def get_embedding(text: str) -> list:
-    resp = _openai.embeddings.create(
-        model="text-embedding-3-small",
-        input=text[:2000],
-    )
-    return resp.data[0].embedding
+    return complete(prompt)
 
 
 # ---------------------------------------------------------------------------
@@ -325,16 +309,13 @@ def process_url(url: str, cur, conn, title_override=None, date_override=None,
         if _already_seen(page_id, content_hash, entry_guid, cur):
             return 'duplicate', None
 
-        embed_text = " ".join(filter(None, [title_override, rss_text]))
-        embedding = get_embedding(embed_text) if embed_text.strip() else None
-
         cur.execute("""
             INSERT INTO page_versions
-                (page_id, content_hash, summary, embedding, article_date,
+                (page_id, content_hash, summary, article_date,
                  feed_url, entry_guid, word_count, ingest_status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'fetch_failed')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'fetch_failed')
         """, (page_id, content_hash,
-              rss_text[:500] if rss_text else None, embedding,
+              rss_text[:500] if rss_text else None,
               date_override, feed_url, entry_guid,
               len(rss_text.split()) if rss_text else 0))
 
@@ -365,16 +346,13 @@ def process_url(url: str, cur, conn, title_override=None, date_override=None,
 
     if word_count < MIN_WORD_COUNT:
         rss_text = strip_html(rss_summary) if rss_summary else ""
-        embed_text = " ".join(filter(None, [title_override or extract_title(html), rss_text]))
-        embedding = get_embedding(embed_text) if embed_text.strip() else None
-
         cur.execute("""
             INSERT INTO page_versions
-                (page_id, content_hash, summary, embedding, article_date,
+                (page_id, content_hash, summary, article_date,
                  feed_url, entry_guid, word_count, ingest_status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'extract_short')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'extract_short')
         """, (page_id, content_hash,
-              (rss_text[:500] if rss_text else None), embedding,
+              (rss_text[:500] if rss_text else None),
               date_override or extract_article_date(html),
               feed_url, entry_guid, word_count))
 
@@ -395,7 +373,7 @@ def process_url(url: str, cur, conn, title_override=None, date_override=None,
     article_date = date_override or extract_article_date(html)
     summary = summarize(text, source_type=source_type)
     summary_hash = hash_content(summary)
-    embedding = get_embedding(summary)
+    embedding = embed(summary)
 
     cur.execute("""
         INSERT INTO page_versions
@@ -445,6 +423,9 @@ def process_rss_feed(feed_url: str, cur, conn) -> list[dict]:
     for entry in feed.entries:
         if len(new_articles) >= MAX_NEW_PER_FEED:
             print(f"  [cap] reached {MAX_NEW_PER_FEED} new articles")
+            break
+        if quota_exhausted():
+            print("  [quota] AI limit reached, leaving the rest for a later run")
             break
 
         url = entry.get("link")
