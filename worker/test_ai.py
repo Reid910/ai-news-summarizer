@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import httpx
 import pytest
-from openai import RateLimitError
+from openai import InternalServerError, RateLimitError
 
 import ai
 
@@ -36,6 +36,15 @@ def test_stops_calling_after_limit_persists():
     with pytest.raises(ai.QuotaExhausted):
         ai._call(ai._embed_throttle, fn)
     assert fn.call_count == 3
+
+
+def test_server_errors_retry_without_ending_the_run():
+    req = httpx.Request("POST", "https://example.com")
+    err = InternalServerError("busy", response=httpx.Response(503, request=req), body=None)
+    assert ai._call(ai._embed_throttle, MagicMock(side_effect=[err, "ok"])) == "ok"
+    with pytest.raises(InternalServerError):
+        ai._call(ai._embed_throttle, MagicMock(side_effect=err))
+    assert not ai.quota_exhausted()
 
 
 def test_empty_summary_is_an_error(monkeypatch):

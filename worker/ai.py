@@ -2,7 +2,7 @@
 import threading
 import time
 
-from openai import OpenAI, RateLimitError
+from openai import InternalServerError, OpenAI, RateLimitError
 
 from config import (
     GEMINI_API_KEY, GEMINI_BASE_URL, SUMMARY_MODEL, EMBEDDING_MODEL,
@@ -59,6 +59,10 @@ def _call(throttle: _Throttle, fn):
                 _exhausted.set()
                 raise QuotaExhausted(str(e)[:300]) from e
             print(f"  [rate-limit] waiting {delay}s")
+            time.sleep(delay)
+        except InternalServerError:
+            if delay is None:
+                raise
             time.sleep(delay)
 
 
