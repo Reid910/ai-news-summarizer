@@ -197,3 +197,30 @@ def test_extract_article_date_from_meta_tag():
 def test_extract_article_date_returns_none_when_missing():
     html = "<html><head></head><body>No date here</body></html>"
     assert extract_article_date(html) is None
+
+
+# ---------------------------------------------------------------------------
+# cost controls
+# ---------------------------------------------------------------------------
+
+def test_feed_stops_at_new_article_cap():
+    import ingest
+    entries = [{"link": f"https://example.com/{i}", "id": str(i)} for i in range(10)]
+    feed = MagicMock(bozo=False, entries=entries)
+    with patch("ingest.feedparser.parse", return_value=feed), \
+         patch("ingest.process_url", return_value=("full", {"id": 1})) as proc, \
+         patch("ingest.MAX_NEW_PER_FEED", 3):
+        articles = ingest.process_rss_feed("https://example.com/rss", MagicMock(), MagicMock())
+    assert len(articles) == 3
+    assert proc.call_count == 3
+
+
+def test_duplicates_do_not_count_toward_cap():
+    import ingest
+    entries = [{"link": f"https://example.com/{i}", "id": str(i)} for i in range(10)]
+    feed = MagicMock(bozo=False, entries=entries)
+    with patch("ingest.feedparser.parse", return_value=feed), \
+         patch("ingest.process_url", return_value=("duplicate", None)) as proc, \
+         patch("ingest.MAX_NEW_PER_FEED", 3):
+        ingest.process_rss_feed("https://example.com/rss", MagicMock(), MagicMock())
+    assert proc.call_count == 10

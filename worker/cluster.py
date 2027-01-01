@@ -1,6 +1,6 @@
 import numpy as np
 from openai import OpenAI
-from config import OPENAI_API_KEY
+from config import OPENAI_API_KEY, SUMMARY_MODEL
 
 _openai = OpenAI(api_key=OPENAI_API_KEY)
 
@@ -36,9 +36,10 @@ def _generate_story(articles: list[dict]) -> tuple[str, str]:
         + "\n".join(lines)
     )
     resp = _openai.chat.completions.create(
-        model="gpt-4o-mini",
+        model=SUMMARY_MODEL,
         messages=[{"role": "user", "content": prompt}],
-        max_tokens=150,
+        reasoning_effort="none",
+        max_completion_tokens=150,
     )
     text = resp.choices[0].message.content.strip()
     headline, summary = "", ""

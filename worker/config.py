@@ -32,6 +32,10 @@ STRIP_PARAMS = {
 MIN_WORD_COUNT = 120
 MAX_FEED_FAILURES = 3
 
+# Cost controls. 10 feeds x 3 articles x 12 runs a day is at most ~10,800 summaries a month.
+MAX_NEW_PER_FEED = int(os.getenv("MAX_NEW_PER_FEED", "3"))
+SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gpt-6-luna")
+
 DB_URL = os.getenv("DATABASE_URL")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")

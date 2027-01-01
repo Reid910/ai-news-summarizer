@@ -6,7 +6,7 @@ A serverless news intelligence platform that ingests articles from RSS feeds acr
 
 ---
 
-> **Hosting note:** this project was built and first deployed on AWS (Lambda, EventBridge, API Gateway, ECR). In January 2027 the worker moved to GitHub Actions and the API to Vercel. The Lambda entry points and Dockerfiles are still in the repo, and the AWS notes below describe the original deployment.
+> **Hosting note:** this project was built and first deployed on AWS (Lambda, EventBridge, API Gateway, ECR). In January 2027 the worker moved to GitHub Actions and the API to Vercel. The summaries moved from gpt-4o-mini, which OpenAI retires on January 14, 2027, to gpt-6-luna. Each run adds at most 3 new articles per feed to keep costs down. The Lambda entry points and Dockerfiles are still in the repo, and the AWS notes below describe the original deployment.
 
 ## Engineering Highlights
 
@@ -36,7 +36,7 @@ A few decisions in this codebase worth calling out:
 2. **Resolve** — Google News redirect URLs are followed using a two-pass strategy (HTTP redirect + `og:url` sniffing)
 3. **Deduplicate** — Articles are matched by normalized URL and RSS entry GUID; already-seen articles are skipped
 4. **Extract** — Full article HTML is fetched and cleaned; consent walls are detected and rejected
-5. **Summarize** — New articles are summarized in 3 sentences via `gpt-4o-mini`
+5. **Summarize** — New articles are summarized in 3 sentences via `gpt-6-luna`
 6. **Embed** — A 1536-dimension vector is generated via `text-embedding-3-small`
 7. **Store** — Article, summary, and embedding are saved to PostgreSQL
 8. **Cluster** — New articles are compared against existing story centroids using cosine similarity; matching articles extend existing stories, unmatched articles form new ones; GPT generates a headline and summary for each new story
@@ -60,7 +60,7 @@ GitHub Actions schedule    — fires every 2 hours
    ↓
 GitHub Actions (worker)    — fetches, deduplicates, summarizes, embeds, clusters
    ↓
-OpenAI API                 — gpt-4o-mini (summaries) + text-embedding-3-small (vectors)
+OpenAI API                 — gpt-6-luna (summaries) + text-embedding-3-small (vectors)
    ↓
 Neon PostgreSQL + pgvector — articles, summaries, embeddings, stories
    ↓
@@ -76,7 +76,7 @@ Vercel (Next.js)           — server-rendered frontend, edge-cached
 | Layer | Technology |
 |---|---|
 | Ingest worker | Python, feedparser, BeautifulSoup |
-| AI summarization | OpenAI gpt-4o-mini |
+| AI summarization | OpenAI gpt-6-luna |
 | Vector embeddings | OpenAI text-embedding-3-small (1536-dim) |
 | Story clustering | pgvector cosine similarity + incremental centroid averaging |
 | Database | PostgreSQL + pgvector (Neon) |
