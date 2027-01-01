@@ -1,4 +1,5 @@
 import json
+import re
 import time
 import hashlib
 import requests
@@ -27,6 +28,11 @@ def normalize_url(url: str) -> str:
     parsed = urlparse(url)
     qs = {k: v for k, v in parse_qs(parsed.query).items() if k not in STRIP_PARAMS}
     return urlunparse(parsed._replace(query=urlencode(qs, doseq=True), fragment=""))
+
+
+def is_home_page(url: str) -> bool:
+    """True for a site's front page, including regional ones like /us or /en-gb."""
+    return re.fullmatch(r"/*([a-z]{2}(-[a-z]{2})?/*)?", urlparse(url).path.lower()) is not None
 
 
 def resolve_google_news_url(url: str) -> str:
@@ -266,24 +272,22 @@ def _already_seen(page_id: int, content_hash: str, entry_guid, cur) -> bool:
 
 def process_url(url: str, cur, conn, title_override=None, date_override=None,
                 source_type="news", feed_url=None, entry_guid=None,
-                rss_summary: Optional[str] = None,
-                rss_source_url: Optional[str] = None) -> tuple[str, dict | None]:
+                rss_summary: Optional[str] = None) -> tuple[str, dict | None]:
     """
     Full ingestion pipeline for one URL.
 
     Returns: (status, article_or_none)
-      status: 'duplicate' | 'full' | 'extract_short' | 'fetch_failed'
+      status: 'duplicate' | 'full' | 'extract_short' | 'fetch_failed' | 'no_article'
       article_or_none: dict with id/title/summary/embedding when status='full', else None
     """
     resolved = resolve_google_news_url(url)
     canonical_url = normalize_url(resolved)
     source_domain = urlparse(canonical_url).netloc.replace("www.", "")
 
-    # If still on Google (resolution failed), use the RSS <source> URL
-    if "google.com" in source_domain and rss_source_url:
-        canonical_url = normalize_url(rss_source_url)
-        source_domain = urlparse(canonical_url).netloc.replace("www.", "")
-        resolved = rss_source_url
+    # Google News often hides the real link. Its RSS <source> is only the publisher's
+    # home page, which is not an article, so skip the entry.
+    if source_domain == "news.google.com" or is_home_page(canonical_url):
+        return 'no_article', None
 
     if entry_guid:
         cur.execute("SELECT 1 FROM page_versions WHERE entry_guid = %s", (entry_guid,))
@@ -297,6 +301,9 @@ def process_url(url: str, cur, conn, title_override=None, date_override=None,
     fetch_error = None
     try:
         html, canonical_url = fetch_page(resolved)
+        if is_home_page(canonical_url):  # e.g. a removed article redirecting to the front page
+            conn.rollback()
+            return 'no_article', None
         source_domain = urlparse(canonical_url).netloc.replace("www.", "")
         page_id = _upsert_page(canonical_url, source_domain, cur)
     except Exception as e:
@@ -442,7 +449,6 @@ def process_rss_feed(feed_url: str, cur, conn) -> list[dict]:
         date = datetime(*published[:6], tzinfo=timezone.utc) if published else None
 
         rss_source = entry.get("source", {})
-        rss_source_url = rss_source.get("href") or rss_source.get("url")
         rss_source_name = rss_source.get("title", "")
 
         if is_google_news:
@@ -461,7 +467,6 @@ def process_rss_feed(feed_url: str, cur, conn) -> list[dict]:
                 feed_url=feed_url,
                 entry_guid=guid,
                 rss_summary=rss_summary,
-                rss_source_url=rss_source_url,
             )
             counts[status] = counts.get(status, 0) + 1
             if article is not None:

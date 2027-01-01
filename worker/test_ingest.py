@@ -4,6 +4,8 @@ Unit tests for ingest.py — no network, no DB, no OpenAI calls.
 import pytest
 from unittest.mock import MagicMock, patch
 from ingest import (
+    is_home_page,
+    process_url,
     normalize_url,
     _strip_publisher_suffix,
     is_consent_wall,
@@ -224,3 +226,39 @@ def test_duplicates_do_not_count_toward_cap():
          patch("ingest.MAX_NEW_PER_FEED", 3):
         ingest.process_rss_feed("https://example.com/rss", MagicMock(), MagicMock())
     assert proc.call_count == 10
+
+
+# ---------------------------------------------------------------------------
+# Home pages are not articles
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("url", [
+    "https://www.pbs.org", "https://www.pbs.org/", "https://www.cnn.com/?x=1",
+    "https://www.theguardian.com/us", "https://www.goal.com/en-us/",
+])
+def test_home_pages_detected(url):
+    assert is_home_page(url)
+
+@pytest.mark.parametrize("url", [
+    "https://www.npr.org/2027/01/01/story", "https://example.com/article?id=123",
+    "https://www.dw.com/en/storm-eric/a-80332519", "https://example.com/news",
+])
+def test_articles_are_not_home_pages(url):
+    assert not is_home_page(url)
+
+def test_unresolved_google_news_link_saves_nothing():
+    cur, conn = MagicMock(), MagicMock()
+    cur.fetchone.return_value = None
+    url = "https://news.google.com/rss/articles/abc"
+    with patch("ingest.resolve_google_news_url", return_value=url), patch("ingest.fetch_page") as fetch:
+        assert process_url(url, cur, conn, entry_guid="g") == ("no_article", None)
+    fetch.assert_not_called()
+    assert not any("INSERT" in c.args[0] for c in cur.execute.call_args_list)
+
+def test_redirect_to_home_page_is_rolled_back():
+    cur, conn = MagicMock(), MagicMock()
+    cur.fetchone.side_effect = [None, (1,)]
+    with patch("ingest.fetch_page", return_value=("<html></html>", "https://example.com/")):
+        assert process_url("https://example.com/story", cur, conn, entry_guid="g") == ("no_article", None)
+    conn.rollback.assert_called_once()
+    conn.commit.assert_not_called()
