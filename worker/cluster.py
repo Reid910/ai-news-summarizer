@@ -2,7 +2,10 @@ import numpy as np
 
 from ai import complete
 
-SIMILARITY_THRESHOLD = 0.25
+# Tuned for gemini-embedding-2 on 85 articles from 30 existing stories: 0.10 matched 78% of
+# same-story pairs and 0.14% of different-story pairs, about the same as 0.25 did with
+# text-embedding-3-small. Other embedding models need their own value.
+SIMILARITY_THRESHOLD = 0.10
 MIN_ARTICLES_FOR_STORY = 2
 
 

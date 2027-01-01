@@ -36,8 +36,8 @@ A few decisions in this codebase worth calling out:
 2. **Resolve** — Google News redirect URLs are followed using a two-pass strategy (HTTP redirect + `og:url` sniffing)
 3. **Deduplicate** — Articles are matched by normalized URL and RSS entry GUID; already-seen articles are skipped
 4. **Extract** — Full article HTML is fetched and cleaned; consent walls are detected and rejected
-5. **Summarize** — New articles are summarized in 3 sentences via `gpt-6-luna`
-6. **Embed** — A 1536-dimension vector is generated via `text-embedding-3-small`
+5. **Summarize** — New articles are summarized in 3 sentences via `gemini-3.5-flash-lite`
+6. **Embed** — A 1536-dimension vector is generated via `gemini-embedding-2`
 7. **Store** — Article, summary, and embedding are saved to PostgreSQL
 8. **Cluster** — New articles are compared against existing story centroids using cosine similarity; matching articles extend existing stories, unmatched articles form new ones; GPT generates a headline and summary for each new story
 
@@ -60,7 +60,7 @@ GitHub Actions schedule    — fires every 2 hours
    ↓
 GitHub Actions (worker)    — fetches, deduplicates, summarizes, embeds, clusters
    ↓
-OpenAI API                 — gpt-6-luna (summaries) + text-embedding-3-small (vectors)
+Gemini API (free tier)     — gemini-3.5-flash-lite (summaries) + gemini-embedding-2 (vectors)
    ↓
 Neon PostgreSQL + pgvector — articles, summaries, embeddings, stories
    ↓
@@ -76,8 +76,8 @@ Vercel (Next.js)           — server-rendered frontend, edge-cached
 | Layer | Technology |
 |---|---|
 | Ingest worker | Python, feedparser, BeautifulSoup |
-| AI summarization | OpenAI gpt-6-luna |
-| Vector embeddings | OpenAI text-embedding-3-small (1536-dim) |
+| AI summarization | Gemini 3.5 Flash-Lite (free tier) |
+| Vector embeddings | Gemini Embedding 2 (1536-dim) |
 | Story clustering | pgvector cosine similarity + incremental centroid averaging |
 | Database | PostgreSQL + pgvector (Neon) |
 | REST API | FastAPI |
@@ -127,7 +127,7 @@ git clone https://github.com/Reid910/internet-state.git
 cd internet-state
 
 cp .env.example .env
-# Fill in OPENAI_API_KEY and DATABASE_URL
+# Fill in GEMINI_API_KEY and DATABASE_URL
 
 docker compose up postgres -d
 
@@ -140,7 +140,7 @@ cd frontend && npm install && npm run dev
 
 ## Deployment
 
-**Worker (GitHub Actions):** add `DATABASE_URL` and `OPENAI_API_KEY` as repository secrets. [`ingest.yml`](.github/workflows/ingest.yml) runs every 2 hours, or by hand with **Run workflow** in the Actions tab.
+**Worker (GitHub Actions):** add `DATABASE_URL` and `GEMINI_API_KEY` as repository secrets. [`ingest.yml`](.github/workflows/ingest.yml) runs every 2 hours, or by hand with **Run workflow** in the Actions tab.
 
 **API (Vercel):** create a second Vercel project from this repo with the root directory set to `api`, and add the same two environment variables.
 
