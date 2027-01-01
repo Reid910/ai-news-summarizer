@@ -16,7 +16,9 @@ app.add_middleware(
 )
 
 DB_URL = os.getenv("DATABASE_URL")
-openai_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+# Only semantic search needs OpenAI, so the API still runs without a key.
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+openai_client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 _cache: dict = {}
 
@@ -187,6 +189,8 @@ def get_story(story_id: int):
 def search(q: str, mode: str = "text", type: str = "articles", limit: int = 20):
     if not q or not q.strip():
         raise HTTPException(status_code=400, detail="q is required")
+    if mode == "semantic" and openai_client is None:
+        raise HTTPException(status_code=503, detail="semantic search is unavailable")
 
     conn = get_conn()
     cur = conn.cursor()
