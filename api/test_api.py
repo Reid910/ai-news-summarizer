@@ -162,3 +162,10 @@ def test_search_returns_stories_shape(client):
     assert resp.status_code == 200
     data = resp.json()
     assert "stories" in data
+
+
+def test_semantic_search_without_key_returns_503(client):
+    test_client, _ = client
+    with patch("main.openai_client", None):
+        resp = test_client.get("/search?q=news&mode=semantic")
+    assert resp.status_code == 503
