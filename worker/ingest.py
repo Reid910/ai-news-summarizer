@@ -12,7 +12,7 @@ from openai import OpenAI
 
 from config import (
     HEADERS, STRIP_PARAMS, MIN_WORD_COUNT, MAX_FEED_FAILURES,
-    OPENAI_API_KEY,
+    OPENAI_API_KEY, MAX_NEW_PER_FEED, SUMMARY_MODEL,
 )
 
 _openai = OpenAI(api_key=OPENAI_API_KEY)
@@ -225,9 +225,10 @@ def summarize(text: str, source_type="news") -> str:
             f"{text[:4000]}"
         )
     resp = _openai.chat.completions.create(
-        model="gpt-4o-mini",
+        model=SUMMARY_MODEL,
         messages=[{"role": "user", "content": prompt}],
-        max_tokens=200,
+        reasoning_effort="none",
+        max_completion_tokens=200,
     )
     return resp.choices[0].message.content.strip()
 
@@ -442,6 +443,10 @@ def process_rss_feed(feed_url: str, cur, conn) -> list[dict]:
     seen_guids: set[str] = set()
 
     for entry in feed.entries:
+        if len(new_articles) >= MAX_NEW_PER_FEED:
+            print(f"  [cap] reached {MAX_NEW_PER_FEED} new articles")
+            break
+
         url = entry.get("link")
         if not url:
             continue

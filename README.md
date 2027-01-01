@@ -6,6 +6,8 @@ A serverless news intelligence platform that ingests articles from RSS feeds acr
 
 ---
 
+> **Hosting note:** this project was built and first deployed on AWS (Lambda, EventBridge, API Gateway, ECR). In January 2027 the worker moved to GitHub Actions and the API to Vercel. The summaries moved from gpt-4o-mini, which OpenAI retires on January 14, 2027, to gpt-6-luna. Each run adds at most 3 new articles per feed to keep costs down. The Lambda entry points and Dockerfiles are still in the repo, and the AWS notes below describe the original deployment.
+
 ## Engineering Highlights
 
 A few decisions in this codebase worth calling out:
@@ -28,20 +30,20 @@ A few decisions in this codebase worth calling out:
 
 ## How It Works
 
-### Ingest pipeline (runs every 15 minutes)
+### Ingest pipeline (runs every 2 hours)
 
-1. **Fetch** — Worker Lambda pulls entries from each RSS feed
+1. **Fetch** — The worker pulls entries from each RSS feed
 2. **Resolve** — Google News redirect URLs are followed using a two-pass strategy (HTTP redirect + `og:url` sniffing)
 3. **Deduplicate** — Articles are matched by normalized URL and RSS entry GUID; already-seen articles are skipped
 4. **Extract** — Full article HTML is fetched and cleaned; consent walls are detected and rejected
-5. **Summarize** — New articles are summarized in 3 sentences via `gpt-4o-mini`
+5. **Summarize** — New articles are summarized in 3 sentences via `gpt-6-luna`
 6. **Embed** — A 1536-dimension vector is generated via `text-embedding-3-small`
 7. **Store** — Article, summary, and embedding are saved to PostgreSQL
 8. **Cluster** — New articles are compared against existing story centroids using cosine similarity; matching articles extend existing stories, unmatched articles form new ones; GPT generates a headline and summary for each new story
 
 ### API
 
-FastAPI on AWS Lambda, behind API Gateway. Endpoints for stories, articles, sources, stats, and search. Results are cached in Lambda memory with a 5-minute TTL. Search supports both full-text (PostgreSQL `tsvector`) and semantic (pgvector cosine similarity) modes.
+FastAPI on Vercel Functions. Endpoints for stories, articles, sources, stats, and search. Results are cached in function memory with a 5-minute TTL. Search supports both full-text (PostgreSQL `tsvector`) and semantic (pgvector cosine similarity) modes.
 
 ### Frontend
 
@@ -54,15 +56,15 @@ Next.js App Router on Vercel. Server components fetch and render data; client co
 ```
 RSS Feeds
    ↓
-AWS EventBridge Scheduler  — fires every 15 minutes
+GitHub Actions schedule    — fires every 2 hours
    ↓
-AWS Lambda (worker)        — fetches, deduplicates, summarizes, embeds, clusters
+GitHub Actions (worker)    — fetches, deduplicates, summarizes, embeds, clusters
    ↓
-OpenAI API                 — gpt-4o-mini (summaries) + text-embedding-3-small (vectors)
+OpenAI API                 — gpt-6-luna (summaries) + text-embedding-3-small (vectors)
    ↓
 Neon PostgreSQL + pgvector — articles, summaries, embeddings, stories
    ↓
-AWS Lambda + API Gateway   — FastAPI REST API with in-memory TTL caching
+Vercel Functions           — FastAPI REST API with in-memory TTL caching
    ↓
 Vercel (Next.js)           — server-rendered frontend, edge-cached
 ```
@@ -74,12 +76,12 @@ Vercel (Next.js)           — server-rendered frontend, edge-cached
 | Layer | Technology |
 |---|---|
 | Ingest worker | Python, feedparser, BeautifulSoup |
-| AI summarization | OpenAI gpt-4o-mini |
+| AI summarization | OpenAI gpt-6-luna |
 | Vector embeddings | OpenAI text-embedding-3-small (1536-dim) |
 | Story clustering | pgvector cosine similarity + incremental centroid averaging |
 | Database | PostgreSQL + pgvector (Neon) |
-| REST API | FastAPI, Mangum (Lambda adapter) |
-| Infrastructure | AWS Lambda, EventBridge, API Gateway, ECR |
+| REST API | FastAPI |
+| Infrastructure | GitHub Actions (scheduled worker), Vercel (API and frontend). Originally AWS Lambda, EventBridge, API Gateway, ECR |
 | Frontend | Next.js (App Router), Vercel |
 | Search | PostgreSQL tsvector (full-text) + pgvector (semantic) |
 
@@ -138,6 +140,14 @@ cd frontend && npm install && npm run dev
 
 ## Deployment
 
+**Worker (GitHub Actions):** add `DATABASE_URL` and `OPENAI_API_KEY` as repository secrets. [`ingest.yml`](.github/workflows/ingest.yml) runs every 2 hours, or by hand with **Run workflow** in the Actions tab.
+
+**API (Vercel):** create a second Vercel project from this repo with the root directory set to `api`, and add the same two environment variables.
+
+**Frontend (Vercel):** set `API_URL` to the API project's URL and redeploy. It deploys on every push to `main`.
+
+### Original AWS deployment
+
 ```bash
 aws ecr get-login-password --region us-west-2 | \
   docker login --username AWS --password-stdin <account>.dkr.ecr.us-west-2.amazonaws.com
@@ -149,5 +159,4 @@ aws lambda update-function-code \
   --function-name internet-state-api \
   --image-uri <ecr-repo>/internet-state-api:latest
 
-# Frontend deploys automatically via Vercel on push to main
 ```
