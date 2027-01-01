@@ -34,8 +34,17 @@ MAX_FEED_FAILURES = 3
 
 # Cost controls. 10 feeds x 3 articles x 12 runs a day is at most ~10,800 summaries a month.
 MAX_NEW_PER_FEED = int(os.getenv("MAX_NEW_PER_FEED", "3"))
-SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gpt-6-luna")
+SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gemini-3.5-flash-lite")
+
+# Embeddings from different models can't be compared, so changing EMBEDDING_MODEL means
+# new articles stop matching older stories. Stored as vector(1536).
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-2")
+EMBEDDING_DIMENSIONS = 1536
+
+# Free-tier pacing: one summary every 5 seconds is 12 a minute.
+AI_MIN_INTERVAL_SECONDS = float(os.getenv("AI_MIN_INTERVAL_SECONDS", "5"))
 
 DB_URL = os.getenv("DATABASE_URL")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")

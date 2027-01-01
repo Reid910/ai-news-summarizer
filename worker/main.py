@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from config import DB_URL, RSS_SOURCES
 from ingest import process_rss_feed, reset_feed_failures, get_feed_failures
 from cluster import cluster_articles
+from ai import reset_quota
 
 
 def connect_db(retries=10, delay_seconds=2):
@@ -37,6 +38,7 @@ def _process_feed(feed_url: str) -> list[dict]:
 
 def run_once():
     reset_feed_failures()
+    reset_quota()
 
     all_new_articles: list[dict] = []
     with ThreadPoolExecutor(max_workers=len(RSS_SOURCES)) as executor:

@@ -24,14 +24,14 @@ jobs:
         working-directory: worker
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check secrets are set
         run: |
           [ -n "$DATABASE_URL" ] || { echo "::error::DATABASE_URL secret is missing"; exit 1; }
-          [ -n "$OPENAI_API_KEY" ] || { echo "::error::OPENAI_API_KEY secret is missing"; exit 1; }
+          [ -n "$GEMINI_API_KEY" ] || { echo "::error::GEMINI_API_KEY secret is missing"; exit 1; }
 
       - uses: actions/setup-python@v5
         with:
