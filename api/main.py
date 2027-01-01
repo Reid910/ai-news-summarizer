@@ -4,7 +4,6 @@ import psycopg2
 import psycopg2.extras
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from mangum import Mangum
 from openai import OpenAI
 
 app = FastAPI()
@@ -283,6 +282,3 @@ def search(q: str, mode: str = "text", type: str = "articles", limit: int = 20):
     cur.close()
     conn.close()
     return {"total": len(rows), "mode": mode, "type": "articles", "q": q, "articles": rows}
-
-
-handler = Mangum(app)
